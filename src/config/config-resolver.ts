@@ -81,6 +81,7 @@ export function resolveWorkflowConfig(
     hooks: {
       afterCreate: readScript(hooks.after_create),
       beforeRun: readScript(hooks.before_run),
+      afterTurn: readScript(hooks.after_turn),
       afterRun: readScript(hooks.after_run),
       beforeRemove: readScript(hooks.before_remove),
       timeoutMs:

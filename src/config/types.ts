@@ -1,6 +1,7 @@
 export interface WorkflowHooksConfig {
   afterCreate: string | null;
   beforeRun: string | null;
+  afterTurn: string | null;
   afterRun: string | null;
   beforeRemove: string | null;
   timeoutMs: number;

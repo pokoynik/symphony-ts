@@ -7,6 +7,7 @@ const DEFAULT_OUTPUT_LIMIT = 4_000;
 export const WORKSPACE_HOOK_NAMES = [
   "afterCreate",
   "beforeRun",
+  "afterTurn",
   "afterRun",
   "beforeRemove",
 ] as const;
@@ -41,6 +42,7 @@ export type WorkspaceHookLogger = (entry: WorkspaceHookLogEntry) => void;
 export interface WorkspaceHookRunnerConfig {
   afterCreate: string | null;
   beforeRun: string | null;
+  afterTurn: string | null;
   afterRun: string | null;
   beforeRemove: string | null;
   timeoutMs: number;

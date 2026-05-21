@@ -14,6 +14,7 @@ describe("WorkspaceHookRunner", () => {
       config: {
         afterCreate: null,
         beforeRun: null,
+        afterTurn: null,
         afterRun: null,
         beforeRemove: null,
         timeoutMs: 100,
@@ -36,6 +37,7 @@ describe("WorkspaceHookRunner", () => {
       config: {
         afterCreate: "echo prepare",
         beforeRun: "echo run",
+        afterTurn: null,
         afterRun: null,
         beforeRemove: null,
         timeoutMs: 500,
@@ -92,6 +94,7 @@ describe("WorkspaceHookRunner", () => {
       config: {
         afterCreate: null,
         beforeRun: "sleep 10",
+        afterTurn: null,
         afterRun: null,
         beforeRemove: null,
         timeoutMs: 25,
@@ -135,6 +138,7 @@ describe("WorkspaceHookRunner", () => {
       config: {
         afterCreate: null,
         beforeRun: null,
+        afterTurn: null,
         afterRun: "echo cleanup",
         beforeRemove: null,
         timeoutMs: 100,

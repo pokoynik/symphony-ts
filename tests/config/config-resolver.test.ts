@@ -85,6 +85,7 @@ describe("config-resolver", () => {
           hooks: {
             timeout_ms: "0",
             before_run: "pnpm test",
+            after_turn: "printf turn",
           },
           agent: {
             max_concurrent_agents: "4",
@@ -126,6 +127,7 @@ describe("config-resolver", () => {
     expect(resolved.polling.intervalMs).toBe(15_000);
     expect(resolved.workspace.root).toBe(join("/repo", "tmp/workspaces"));
     expect(resolved.hooks.beforeRun).toBe("pnpm test");
+    expect(resolved.hooks.afterTurn).toBe("printf turn");
     expect(resolved.hooks.timeoutMs).toBe(DEFAULT_HOOK_TIMEOUT_MS);
     expect(resolved.agent.maxConcurrentAgents).toBe(4);
     expect(resolved.agent.maxTurns).toBe(8);

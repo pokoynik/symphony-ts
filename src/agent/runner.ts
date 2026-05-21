@@ -268,6 +268,11 @@ export class AgentRunner {
           ...(lastTurn.message === null ? {} : { message: lastTurn.message }),
         });
 
+        await this.hooks.runBestEffort({
+          name: "afterTurn",
+          workspacePath: workspace.path,
+        });
+
         runAttempt.status = "finishing";
         issue = await this.refreshIssueState(issue);
         if (!this.isIssueStillActive(issue)) {

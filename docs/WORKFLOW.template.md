@@ -54,10 +54,15 @@ hooks:
   # Run after a new workspace directory is created.
   after_create: null
 
-  # Run before each agent turn starts (fatal on non-zero exit).
+  # Run before the worker run starts (fatal on non-zero exit).
   before_run: null
 
-  # Run after each agent turn finishes (best-effort, errors suppressed).
+  # Run after each agent turn finishes, before Symphony refreshes issue state
+  # and decides whether to continue the current worker session
+  # (best-effort, errors suppressed).
+  after_turn: null
+
+  # Run after the whole worker run finishes (best-effort, errors suppressed).
   after_run: null
 
   # Run before a workspace is removed (best-effort, errors suppressed).

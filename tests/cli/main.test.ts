@@ -241,6 +241,7 @@ function createConfig(
     hooks: {
       afterCreate: null,
       beforeRun: null,
+      afterTurn: null,
       afterRun: null,
       beforeRemove: null,
       timeoutMs: 60_000,

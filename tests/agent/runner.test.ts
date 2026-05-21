@@ -250,6 +250,55 @@ describe("AgentRunner", () => {
     });
   });
 
+  it("runs after_turn before issue state refresh so the hook can stop continuation", async () => {
+    const root = await createRoot();
+    let currentState = "In Progress";
+    const hooks = {
+      run: vi.fn().mockResolvedValue(true),
+      runBestEffort: vi.fn(
+        async ({ name }: { name: string; workspacePath: string }) => {
+          if (name === "afterTurn") {
+            currentState = "Done";
+          }
+          return true;
+        },
+      ),
+    };
+    const tracker = {
+      fetchCandidateIssues: vi.fn(),
+      fetchIssuesByStates: vi.fn(),
+      fetchIssueStatesByIds: vi.fn(async () => [
+        { id: "issue-1", identifier: "ABC-123", state: currentState },
+      ]),
+    };
+    const runner = new AgentRunner({
+      config: createConfig(root, "unused"),
+      tracker,
+      hooks: hooks as never,
+      createCodexClient: (input) =>
+        createStubCodexClient([], input, {
+          statuses: ["completed", "completed", "completed"],
+        }),
+    });
+
+    const result = await runner.run({
+      issue: ISSUE_FIXTURE,
+      attempt: null,
+    });
+
+    expect(result.turnsCompleted).toBe(1);
+    expect(result.issue.state).toBe("Done");
+    expect(tracker.fetchIssueStatesByIds).toHaveBeenCalledTimes(1);
+    expect(hooks.runBestEffort).toHaveBeenNthCalledWith(1, {
+      name: "afterTurn",
+      workspacePath: join(root, "issue-1"),
+    });
+    expect(hooks.runBestEffort).toHaveBeenNthCalledWith(2, {
+      name: "afterRun",
+      workspacePath: join(root, "issue-1"),
+    });
+  });
+
   it("closes the session and still runs after_run best-effort when refresh fails", async () => {
     const root = await createRoot();
     const close = vi.fn().mockResolvedValue(undefined);
@@ -478,6 +527,7 @@ function createConfig(root: string, scenario: string): ResolvedWorkflowConfig {
     hooks: {
       afterCreate: null,
       beforeRun: null,
+      afterTurn: null,
       afterRun: null,
       beforeRemove: null,
       timeoutMs: 500,

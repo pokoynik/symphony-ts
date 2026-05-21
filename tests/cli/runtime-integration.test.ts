@@ -377,6 +377,7 @@ workspace:
 hooks:
   after_create: printf created > created.txt
   before_run: printf before > before-run.txt
+  after_turn: printf turn > after-turn.txt
   after_run: printf after > after-run.txt
 codex:
   command: node "${codexFixturePath}" linear-tool
@@ -570,6 +571,7 @@ function createConfig(
     hooks: {
       afterCreate: null,
       beforeRun: null,
+      afterTurn: null,
       afterRun: null,
       beforeRemove: null,
       timeoutMs: 60_000,

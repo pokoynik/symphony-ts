@@ -53,6 +53,7 @@ describe("WorkspaceManager", () => {
       config: {
         afterCreate: "prepare",
         beforeRun: null,
+        afterTurn: null,
         afterRun: null,
         beforeRemove: null,
         timeoutMs: 100,
@@ -82,6 +83,7 @@ describe("WorkspaceManager", () => {
       config: {
         afterCreate: null,
         beforeRun: null,
+        afterTurn: null,
         afterRun: null,
         beforeRemove: "cleanup",
         timeoutMs: 100,

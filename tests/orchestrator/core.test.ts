@@ -562,6 +562,7 @@ function createConfig(overrides?: {
     hooks: {
       afterCreate: null,
       beforeRun: null,
+      afterTurn: null,
       afterRun: null,
       beforeRemove: null,
       timeoutMs: 30_000,

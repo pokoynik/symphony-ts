@@ -177,8 +177,9 @@ issue to "In Review" and leave a comment summarizing what you did.
 | `polling.interval_ms` | Poll interval in milliseconds | `30000` |
 | `workspace.root` | Root directory for all workspaces | `<os.tmpdir()>/symphony_workspaces` |
 | `hooks.after_create` | Shell command run after workspace is created | `null` |
-| `hooks.before_run` | Shell command run before each agent turn (fatal on non-zero exit) | `null` |
-| `hooks.after_run` | Shell command run after each agent turn (errors suppressed) | `null` |
+| `hooks.before_run` | Shell command run before the worker run starts (fatal on non-zero exit) | `null` |
+| `hooks.after_turn` | Shell command run after each agent turn, before issue state refresh (errors suppressed) | `null` |
+| `hooks.after_run` | Shell command run after the whole worker run finishes (errors suppressed) | `null` |
 | `hooks.before_remove` | Shell command run before workspace removal (errors suppressed) | `null` |
 | `hooks.timeout_ms` | Max time in ms for any single hook | `60000` |
 | `agent.max_concurrent_agents` | Global agent concurrency cap | `10` |
@@ -302,6 +303,8 @@ hooks:
     npm install
   before_run: |
     git pull --rebase
+  after_turn: |
+    echo "Turn finished"
   after_run: |
     echo "Agent finished"
   before_remove: |
@@ -310,6 +313,8 @@ hooks:
 ```
 
 `after_create` is the most important hook — use it to clone your repo into the fresh workspace before the agent starts.
+
+For turn-level automation that must run before continuation is decided, see [docs/after-turn-hook.md](after-turn-hook.md).
 
 ### linear_graphql Dynamic Tool
 
