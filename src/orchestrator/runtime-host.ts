@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Writable } from "node:stream";
 
 import type { AgentRunResult, AgentRunnerEvent } from "../agent/runner.js";
@@ -17,6 +17,8 @@ import {
 import {
   StructuredLogger,
   createJsonLineSink,
+  type StructuredLogEntry,
+  type StructuredLogSink,
 } from "../logging/structured-logger.js";
 import {
   type DashboardServerHost,
@@ -796,16 +798,59 @@ async function createRuntimeLogger(input: {
 
   if (input.logsRoot !== null) {
     await mkdir(input.logsRoot, { recursive: true });
-    sinks.push(
-      createJsonLineSink(
-        createWriteStream(join(input.logsRoot, "symphony.jsonl"), {
-          flags: "a",
-        }),
-      ),
-    );
+    sinks.push(createStructuredLogFileRouterSink(input.logsRoot));
   }
 
   return new StructuredLogger(sinks);
+}
+
+function createStructuredLogFileRouterSink(
+  logsRoot: string,
+): StructuredLogSink {
+  const sinks = new Map<string, StructuredLogSink>();
+
+  return {
+    async write(entry) {
+      const relativePath = computeStructuredLogRelativePath(entry);
+      let sink = sinks.get(relativePath);
+
+      if (sink === undefined) {
+        const absolutePath = join(logsRoot, relativePath);
+        await mkdir(dirname(absolutePath), { recursive: true });
+        sink = createJsonLineSink(
+          createWriteStream(absolutePath, {
+            flags: "a",
+          }),
+        );
+        sinks.set(relativePath, sink);
+      }
+
+      await sink.write(entry);
+    },
+  };
+}
+
+function computeStructuredLogRelativePath(entry: StructuredLogEntry): string {
+  const issueSegment = sanitizeStructuredLogPathSegment(
+    entry.issue_identifier ?? entry.issue_id ?? "",
+  );
+  const sessionSegment = sanitizeStructuredLogPathSegment(
+    entry.session_id ?? "",
+  );
+
+  if (issueSegment.length > 0 && sessionSegment.length > 0) {
+    return join(issueSegment, `${sessionSegment}.jsonl`);
+  }
+
+  if (issueSegment.length > 0) {
+    return join(issueSegment, "_issue.jsonl");
+  }
+
+  return "runtime.jsonl";
+}
+
+function sanitizeStructuredLogPathSegment(value: string): string {
+  return value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
 function createQueuedTimerScheduler(input: {

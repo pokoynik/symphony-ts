@@ -96,7 +96,7 @@ describe("runtime integration", () => {
     await service.shutdown();
     expect(await service.waitForExit()).toBe(0);
 
-    const logFile = await readFile(join(logsRoot, "symphony.jsonl"), "utf8");
+    const logFile = await readFile(join(logsRoot, "runtime.jsonl"), "utf8");
     expect(logFile).toContain('"event":"runtime_starting"');
     expect(tracker.fetchIssuesByStates).toHaveBeenCalledWith([
       "Done",
@@ -348,7 +348,7 @@ Prompt invalid
     );
 
     await vi.waitFor(async () => {
-      const logFile = await readFile(join(logsRoot, "symphony.jsonl"), "utf8");
+      const logFile = await readFile(join(logsRoot, "runtime.jsonl"), "utf8");
       expect(logFile).toContain('"event":"workflow_reloaded"');
       expect(logFile).toContain('"event":"workflow_reload_rejected"');
     });
@@ -438,13 +438,20 @@ Implement {{ issue.identifier }} attempt={{ attempt }}
 
     await service.shutdown();
 
-    const logFile = await readFile(join(logsRoot, "symphony.jsonl"), "utf8");
-    expect(logFile).toContain('"event":"runtime_starting"');
-    expect(logFile).toContain('"event":"workspace_hook_started"');
-    expect(logFile).toContain('"event":"workspace_hook_completed"');
-    expect(logFile).toContain('"event":"worker_spawned"');
-    expect(logFile).toContain('"issue_id":"issue-1"');
-    expect(logFile).toContain('"issue_identifier":"ISSUE-1"');
+    const runtimeLogFile = await readFile(
+      join(logsRoot, "runtime.jsonl"),
+      "utf8",
+    );
+    const issueLogFile = await readFile(
+      join(logsRoot, "ISSUE-1", "_issue.jsonl"),
+      "utf8",
+    );
+    expect(runtimeLogFile).toContain('"event":"runtime_starting"');
+    expect(runtimeLogFile).toContain('"event":"workspace_hook_started"');
+    expect(runtimeLogFile).toContain('"event":"workspace_hook_completed"');
+    expect(issueLogFile).toContain('"event":"worker_spawned"');
+    expect(issueLogFile).toContain('"issue_id":"issue-1"');
+    expect(issueLogFile).toContain('"issue_identifier":"ISSUE-1"');
     expect(tracker.fetchCandidateIssues).toHaveBeenCalled();
     expect(tracker.fetchIssueStatesByIds).toHaveBeenCalled();
   });
