@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
-import { access, mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { access, mkdir, symlink, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import type { Writable } from "node:stream";
 
 import type { AgentRunResult, AgentRunnerEvent } from "../agent/runner.js";
@@ -54,6 +54,7 @@ export interface RuntimeHostOptions {
     onEvent: (event: AgentRunnerEvent) => void;
   }) => AgentRunnerLike;
   logger?: StructuredLogger;
+  codexEventLogger?: CodexEventLogger | null;
   workspaceManager?: WorkspaceManager;
   now?: () => Date;
 }
@@ -110,6 +111,8 @@ export class OrchestratorRuntimeHost implements DashboardServerHost {
 
   private readonly logger: StructuredLogger | null;
 
+  private readonly codexEventLogger: CodexEventLogger | null;
+
   private readonly workers = new Map<string, WorkerExecution>();
 
   private readonly orchestrator: OrchestratorCore;
@@ -129,6 +132,7 @@ export class OrchestratorRuntimeHost implements DashboardServerHost {
     this.tracker = options.tracker;
     this.now = options.now ?? (() => new Date());
     this.logger = options.logger ?? null;
+    this.codexEventLogger = options.codexEventLogger ?? null;
     this.workspaceManager =
       options.workspaceManager ??
       createWorkspaceManagerFromConfig(options.config, this.logger);
@@ -138,6 +142,7 @@ export class OrchestratorRuntimeHost implements DashboardServerHost {
           issueId: event.issueId,
           event,
         });
+        await this.codexEventLogger?.write(event);
         await logAgentEvent(this.logger, event);
       });
     };
@@ -465,6 +470,10 @@ export async function startRuntimeService(
       logsRoot: options.logsRoot ?? null,
       ...(options.stdout === undefined ? {} : { stdout: options.stdout }),
     }));
+  const codexEventLogger =
+    options.logsRoot === undefined || options.logsRoot === null
+      ? null
+      : createCodexEventLogger(options.logsRoot);
   let currentConfig = options.config;
   let tracker = options.tracker ?? createLinearTrackerFromConfig(currentConfig);
   let workspaceManager =
@@ -476,6 +485,7 @@ export async function startRuntimeService(
       config: currentConfig,
       tracker,
       logger,
+      codexEventLogger,
       workspaceManager,
       ...(options.now === undefined ? {} : { now: options.now }),
     });
@@ -806,6 +816,41 @@ async function createRuntimeLogger(input: {
   return new StructuredLogger(sinks);
 }
 
+interface CodexEventLogger {
+  write(event: AgentRunnerEvent): Promise<void>;
+}
+
+function createCodexEventLogger(logsRoot: string): CodexEventLogger {
+  const sinks = new Map<string, StructuredLogSink>();
+
+  return {
+    async write(event) {
+      const relativePaths = computeCodexEventRelativePaths(event);
+      const line = createCodexEventLogLine(event);
+
+      await Promise.all(
+        relativePaths.map(async (relativePath) => {
+          let sink = sinks.get(relativePath);
+          if (sink === undefined) {
+            const absolutePath = join(logsRoot, relativePath);
+            await mkdir(dirname(absolutePath), { recursive: true });
+            sink = createJsonLineSink(
+              createWriteStream(absolutePath, {
+                flags: "a",
+              }),
+            );
+            sinks.set(relativePath, sink);
+          }
+
+          await sink.write(line);
+        }),
+      );
+
+      await updateLatestCodexSessionSymlink(logsRoot, event);
+    },
+  };
+}
+
 function createStructuredLogFileRouterSink(
   logsRoot: string,
 ): StructuredLogSink {
@@ -853,6 +898,102 @@ function computeStructuredLogRelativePath(entry: StructuredLogEntry): string {
 
 function sanitizeStructuredLogPathSegment(value: string): string {
   return value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function computeCodexEventRelativePaths(event: AgentRunnerEvent): string[] {
+  const issueDirectory = computeCodexIssueDirectory(event);
+  return [
+    join(issueDirectory, "_issue.codex.ndjson"),
+    join(issueDirectory, computeCodexSessionFileName(event)),
+  ];
+}
+
+function computeCodexIssueDirectory(event: AgentRunnerEvent): string {
+  const issueId = sanitizeStructuredLogPathSegment(event.issueId);
+  const issueIdentifier = sanitizeStructuredLogPathSegment(
+    event.issueIdentifier,
+  );
+  const parts = [
+    issueId.length > 0 ? `issue_id=${issueId}` : "",
+    issueIdentifier.length > 0
+      ? `issue_identifier=${issueIdentifier}`
+      : "",
+  ].filter((part) => part.length > 0);
+
+  return parts.length > 0 ? parts.join("__") : "issue_id=unknown";
+}
+
+function computeCodexSessionFileName(event: AgentRunnerEvent): string {
+  const sessionId = sanitizeStructuredLogPathSegment(event.sessionId ?? "");
+  const threadId = sanitizeStructuredLogPathSegment(event.threadId ?? "");
+  const turnId = sanitizeStructuredLogPathSegment(event.turnId ?? "");
+
+  if (sessionId.length === 0) {
+    return "session_id=pending.codex.ndjson";
+  }
+
+  const parts = [`session_id=${sessionId}`];
+  if (threadId.length > 0) {
+    parts.push(`thread_id=${threadId}`);
+  }
+  if (turnId.length > 0) {
+    parts.push(`turn_id=${turnId}`);
+  }
+
+  return `${parts.join("__")}.codex.ndjson`;
+}
+
+function createCodexEventLogLine(event: AgentRunnerEvent): StructuredLogEntry {
+  return {
+    timestamp: event.timestamp,
+    level: "info",
+    event: event.event,
+    message: event.message ?? event.event,
+    codex_app_server_pid: event.codexAppServerPid,
+    attempt: event.attempt,
+    workspace_path: event.workspacePath,
+    turn_count: event.turnCount,
+    ...(event.errorCode === undefined ? {} : { error_code: event.errorCode }),
+    ...(event.toolName === undefined ? {} : { tool_name: event.toolName }),
+    ...(event.usage === undefined ? {} : { usage: event.usage }),
+    ...(event.rateLimits === undefined ? {} : { rate_limits: event.rateLimits }),
+    ...(event.raw === undefined ? {} : { raw: event.raw }),
+  };
+}
+
+async function updateLatestCodexSessionSymlink(
+  logsRoot: string,
+  event: AgentRunnerEvent,
+): Promise<void> {
+  if (event.sessionId === undefined || event.sessionId === null) {
+    return;
+  }
+
+  const issueDirectory = computeCodexIssueDirectory(event);
+  const sessionFileName = computeCodexSessionFileName(event);
+  const issueDirectoryPath = join(logsRoot, issueDirectory);
+  const linkPath = join(issueDirectoryPath, "latest-session.codex.ndjson");
+
+  await mkdir(issueDirectoryPath, { recursive: true });
+
+  try {
+    await unlink(linkPath);
+  } catch (error) {
+    if (!isMissingFileError(error)) {
+      throw error;
+    }
+  }
+
+  await symlink(basename(sessionFileName), linkPath);
+}
+
+function isMissingFileError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "ENOENT"
+  );
 }
 
 function createQueuedTimerScheduler(input: {
