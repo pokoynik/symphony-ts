@@ -230,6 +230,35 @@ Prompt body
     expect(observed.logsRoot).toBe(join(root, "runtime-logs"));
   });
 
+  it("binds the dashboard to SYMPHONY_HOST when provided", async () => {
+    const previousHost = process.env.SYMPHONY_HOST;
+    process.env.SYMPHONY_HOST = "127.0.0.2";
+
+    try {
+      const service = await startRuntimeService({
+        config: createConfig({
+          server: {
+            port: 0,
+          },
+        }),
+        tracker: createTracker({
+          candidates: [],
+        }),
+        stdout: new PassThrough(),
+      });
+
+      expect(service.dashboard?.hostname).toBe("127.0.0.2");
+      await service.shutdown();
+      expect(await service.waitForExit()).toBe(0);
+    } finally {
+      if (previousHost === undefined) {
+        delete process.env.SYMPHONY_HOST;
+      } else {
+        process.env.SYMPHONY_HOST = previousHost;
+      }
+    }
+  });
+
   it("surfaces real startup validation failures from startRuntimeService", async () => {
     await expect(
       startRuntimeService({

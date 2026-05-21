@@ -489,11 +489,13 @@ export async function startRuntimeService(
     logger,
   });
 
+  const dashboardHostname = process.env.SYMPHONY_HOST?.trim() || undefined;
   const dashboard =
     currentConfig.server.port === null
       ? null
       : await startDashboardServer({
           host: runtimeHost,
+          ...(dashboardHostname ? { hostname: dashboardHostname } : {}),
           port: currentConfig.server.port,
           refreshMs: currentConfig.observability.refreshMs,
           renderIntervalMs: currentConfig.observability.renderIntervalMs,
