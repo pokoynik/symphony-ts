@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -171,6 +171,53 @@ Prompt v2
     });
 
     expect(watcher.currentSnapshot.config.polling.intervalMs).toBe(20_000);
+    expect(onReload).toHaveBeenCalled();
+
+    await watcher.close();
+  });
+
+  it("reloads automatically when the workflow file is replaced via rename", async () => {
+    const workflowPath = await writeWorkflow(`---
+tracker:
+  kind: linear
+  api_key: token
+  project_slug: ENG
+---
+Prompt v1
+`);
+    const replacementPath = join(`${workflowPath}.tmp`);
+    const onReload = vi.fn();
+    const watcher = await WorkflowWatcher.create({
+      workflowPath,
+      environment: {},
+      debounceMs: 25,
+      onReload,
+    });
+    watcher.start();
+
+    await writeFile(
+      replacementPath,
+      `---
+tracker:
+  kind: linear
+  api_key: token
+  project_slug: ENG
+polling:
+  interval_ms: 30000
+---
+Prompt v3
+`,
+      "utf8",
+    );
+    await rename(replacementPath, workflowPath);
+
+    await vi.waitFor(() => {
+      expect(watcher.currentSnapshot.definition.promptTemplate).toBe(
+        "Prompt v3",
+      );
+    });
+
+    expect(watcher.currentSnapshot.config.polling.intervalMs).toBe(30_000);
     expect(onReload).toHaveBeenCalled();
 
     await watcher.close();

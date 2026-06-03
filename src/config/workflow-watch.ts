@@ -1,4 +1,5 @@
 import { type FSWatcher, watch } from "node:fs";
+import { basename, dirname } from "node:path";
 
 import {
   resolveWorkflowConfig,
@@ -56,6 +57,8 @@ export class WorkflowWatcher {
   #currentSnapshot: WorkflowSnapshot;
   #environment: NodeJS.ProcessEnv;
   #watcher: FSWatcher | null = null;
+  #watchedDirectory: string;
+  #watchedFilename: string;
   #debounceMs: number;
   #debounceTimer: ReturnType<typeof setTimeout> | null = null;
   #reloadInFlight: Promise<WorkflowReloadResult> | null = null;
@@ -72,6 +75,8 @@ export class WorkflowWatcher {
     this.#currentSnapshot = input.currentSnapshot;
     this.workflowPath = input.workflowPath;
     this.#environment = input.environment;
+    this.#watchedDirectory = dirname(this.workflowPath);
+    this.#watchedFilename = basename(this.workflowPath);
     this.#debounceMs = input.debounceMs;
     this.#hooks = input.hooks;
   }
@@ -107,9 +112,17 @@ export class WorkflowWatcher {
       return this;
     }
 
-    this.#watcher = watch(this.workflowPath, () => {
-      this.#scheduleReload();
-    });
+    this.#watcher = watch(
+      this.#watchedDirectory,
+      { persistent: false },
+      (_eventType, filename) => {
+        if (filename !== null && filename !== this.#watchedFilename) {
+          return;
+        }
+
+        this.#scheduleReload();
+      },
+    );
 
     this.#watcher.on("error", (error) => {
       void this.#emitError({
