@@ -806,7 +806,10 @@ async function createRuntimeLogger(input: {
   logsRoot: string | null;
   stdout?: Writable;
 }): Promise<StructuredLogger> {
-  const sinks = [createJsonLineSink(input.stdout ?? process.stdout)];
+  const sinks =
+    input.logsRoot === null
+      ? [createJsonLineSink(input.stdout ?? process.stdout)]
+      : [];
 
   if (input.logsRoot !== null) {
     await mkdir(input.logsRoot, { recursive: true });
